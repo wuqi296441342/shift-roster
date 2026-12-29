@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>排班表生成器 · 填人点一下，一周排班自动出来</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c2333;--sub:#6b748a;--line:#e4e7ef;--brand:#2f6bff;--ok:#128a5b;--warn:#c2532b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 16px 60px}
+.hero{padding:18px 4px 22px}
+.hero h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+.hero p{margin:0;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 1px 2px rgba(20,30,60,.04)}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.card h2 .n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;align-items:center;justify-content:center;font-size:12px}
+label{color:var(--sub);font-size:12px}
+input,select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;background:#fff;color:var(--ink)}
+input:focus{outline:2px solid #c9d8ff;border-color:var(--brand)}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font:inherit}
+button:hover{border-color:#b9c4dd}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;padding:9px 20px}
+button.ghost{color:var(--sub)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:120px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:middle}
+th{color:var(--sub);font-weight:500;font-size:12px;white-space:nowrap}
+.daychips{display:flex;gap:4px}
+.chip{border:1px solid var(--line);border-radius:6px;padding:2px 6px;font-size:12px;color:var(--sub);cursor:pointer;user-select:none}
+.chip.on{background:#eaf1ff;border-color:var(--brand);color:var(--brand)}
+.chip.off{background:#f3f4f7}
+.addbtn{color:var(--brand);border-style:dashed}
+.hint{color:var(--sub);font-size:12px;margin-top:8px}
+#result{display:none}
+.sched td{min-height:46px}
+.pill{display:inline-block;background:#eef3ff;border:1px solid #d4e0ff;color:#24428f;border-radius:999px;padding:1px 9px;margin:2px 4px 2px 0;font-size:12px;white-space:nowrap}
+.pill.ap{background:#fdecec;border-color:#f6c9c9;color:#a33636}
+.warnbox{background:#fff7f4;border:1px solid #f5d5c6;color:#9a3d1c;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px}
+.okbox{background:#f2fbf6;border:1px solid #c2e9d4;color:#0f6b47;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:13px}
+.stat td,.stat th{text-align:center}
+.stat td:first-child,.stat th:first-child{text-align:left}
+.proline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub)}
+footer{margin-top:26px;color:var(--sub);font-size:12px;text-align:center}
+.badge{display:inline-block;background:#eef3ff;color:#2f4f9e;border-radius:6px;padding:1px 8px;font-size:12px;margin-left:6px}
+@media print{.card,#result .card{box-shadow:none;page-break-inside:avoid}.noprint{display:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>排班表生成器</h1>
+    <p>把店员名单填进去，点一下，一周排班表 + 工时统计自动出来。单店免费 3 人，导出 CSV / 打印一键完成。</p>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">1</span>店铺与营业日</h2>
+    <div class="row">
+      <div class="grow"><label>店名（选填）</label><br><input id="shop" placeholder="例：xx 小馆" style="width:100%"></div>
+      <div><label>每周营业日</label><div class="daychips" id="openDays"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>班次 <span class="badge" id="shiftCount"></span></h2>
+    <table id="shiftTable">
+      <thead><tr><th>班次名</th><th>开始</th><th>结束</th><th>每班要几人</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="hint">结束时间 <= 开始时间 视为跨夜（如 22:00 → 06:00 记 8 小时）。</div>
+    <button class="addbtn" id="addShift" style="margin-top:10px">+ 加一个班次</button>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span>员工名单 <span class="badge" id="staffCount"></span></h2>
+    <table id="staffTable">
+      <thead><tr><th>姓名</th><th>每周最多小时</th><th>不能上班的日子（点选）</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button class="addbtn" id="addStaff" style="margin-top:10px">+ 加一个员工</button>
+  </div>
+
+  <div class="card noprint">
+    <div class="row">
+      <button class="primary" id="gen">生成排班表</button>
+      <span class="proline" id="proline"></span>
+    </div>
+    <div class="hint" id="freeHint"></div>
+  </div>
+
+  <div id="result"></div>
+
+  <footer>排班表生成器 · 本地运行，名单不上传 · 规则可在上面自己改</footer>
+</div>
+
+<script>
+const DAYS=['周一','周二','周三','周四','周五','周六','周日'];
+const DAYS_EN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const LS='shift_roster_v1';
+const state={open:[0,1,2,3,4,5,6],shifts:[{name:'早班',start:'09:00',end:'17:00',need:1},{name:'晚班',start:'17:00',end:'23:00',need:1}],staff:[{name:'张三',max:40,off:[]},{name:'李四',max:40,off:[]},{name:'小王',max:24,off:[0]}]};
+
+function save(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
+function load(){try{const s=localStorage.getItem(LS);if(s)Object.assign(state,JSON.parse(s))}catch(e){}}
+
+function minutes(hhmm){const [h,m]=String(hhmm||'0:0').split(':').map(Number);return (h||0)*60+(m||0)}
+function shiftHours(s){let d=minutes(s.end)-minutes(s.start);if(d<=0)d+=1440;return Math.round(d/6)/10} // 0.1h
+function fmtHours(h){return (Math.round(h*10)/10).toString().replace(/\.0$/,'')+'h'}
+
+function render(){
+  // open days chips
+  const od=document.getElementById('openDays'); od.innerHTML='';
+  DAYS.forEach((d,i)=>{const c=document.createElement('span');c.className='chip '+(state.open.includes(i)?'on':'');c.textContent=d;c.dataset.i=i;
+    c.onclick=()=>{const k=state.open.indexOf(i);if(k>=0)state.open.splice(k,1);else state.open.push(i);save();render()};od.appendChild(c)});
+  // shifts
+  const stb=document.querySelector('#shiftTable tbody'); stb.innerHTML='';
+  state.shifts.forEach((s,idx)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input value="${esc(s.name)}" data-k="name" data-i="${idx}" style="width:92px"></td>
+      <td><input type="time" value="${s.start}" data-k="start" data-i="${idx}"></td>
+      <td><input type="time" value="${s.end}" data-k="end" data-i="${idx}"></td>
+      <td><input type="number" min="1" max="20" value="${s.need}" data-k="need" data-i="${idx}" style="width:64px"></td>
+      <td><button class="ghost" data-del-shift="${idx}">删</button></td>`;
+    stb.appendChild(tr);
+  });
+  document.getElementById('shiftCount').textContent=state.shifts.length+' 个';
+  // staff
+  const stf=document.querySelector('#staffTable tbody'); stf.innerHTML='';
+  state.staff.forEach((p,idx)=>{
+    const tr=document.createElement('tr');
+    const chips=DAYS.map((d,di)=>`<span class="chip ${p.off.includes(di)?'off':''}" data-staff-off="${idx}:${di}">${d[1]}</span>`).join('');
+    tr.innerHTML=`<td><input value="${esc(p.name)}" data-sk="name" data-i="${idx}" style="width:88px"></td>
+      <td><input type="number" min="1" max="80" step="1" value="${p.max}" data-sk="max" data-i="${idx}" style="width:64px"></td>
+      <td><div class="daychips">${chips}</div></td>
+      <td><button class="ghost" data-del-staff="${idx}">删</button></td>`;
+    stf.appendChild(tr);
+  });
+  document.getElementById('staffCount').textContent=state.staff.length+' 人';
+  document.getElementById('freeHint').textContent = state.staff.length>3
+    ? '免费版限 3 名员工：当前 '+state.staff.length+' 人，需要 Pro 解锁码（点上面的输入框填）。'
+    : '免费版限 3 名员工，够一家小店用；更多员工 / 批量多店用 Pro 解锁码（¥39 买断）。';
+  // pro box
+  const pl=document.getElementById('proline');
+  if(!pl.dataset.built){
+    pl.dataset.built='1';
+    pl.innerHTML=`<span>Pro 解锁码：</span><input id="procode" placeholder="SRPRO-xxxx" value="${localStorage.getItem('shift_roster_pro')||''}" style="width:150px"><span id="prostate"></span>`;
+    document.getElementById('procode').oninput=e=>{localStorage.setItem('shift_roster_pro',e.target.value.trim());updatePro()};
+  }
+  updatePro();
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function validPro(code){ // 简单校验：SRPRO- + 6~12 位字母数字，含校验和
+  const m=/^SRPRO-([A-Z0-9]{4,})-([A-Z0-9]{2,})$/.exec((code||'').trim().toUpperCase());
+  if(!m)return false;
+  let sum=0;for(const ch of (m[1]+m[2]))sum+=ch.charCodeAt(0);
+  return sum%7===0;
+}
+function updatePro(){const el=document.getElementById('prostate');if(!el)return;const ok=validPro(localStorage.getItem('shift_roster_pro'));el.textContent=ok?'✓ 已解锁（不限人数）':'未解锁';el.style.color=ok?'#128a5b':'#6b748a'}
+function isPro(){return validPro(localStorage.getItem('shift_roster_pro'))}
+
+// 事件委托
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.k && t.dataset.i!=null){const i=+t.dataset.i,k=t.dataset.k;let v=t.value;if(k==='need')v=Math.max(1,parseInt(v)||1);state.shifts[i][k]=v;save();render();return}
+  if(t.dataset.sk){const i=+t.dataset.i,k=t.dataset.sk;let v=t.value;if(k==='max')v=Math.max(1,parseInt(v)||1);state.staff[i][k]=v;save();return}
+  if(t.id==='shop'){state.shop=t.value;save()}
+});
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.delShift!=null){if(state.shifts.length>1){state.shifts.splice(+t.dataset.delShift,1);save();render()}return}
+  if(t.dataset.delStaff!=null){state.staff.splice(+t.dataset.delStaff,1);save();render();return}
+  if(t.dataset.staffOff){const [i,d]=t.dataset.staffOff.split(':').map(Number);const arr=state.staff[i].off;const k=arr.indexOf(d);k>=0?arr.splice(k,1):arr.push(d);save();render();return}
+});
+document.getElementById('addShift').onclick=()=>{state.shifts.push({name:'班次'+(state.shifts.length+1),start:'09:00',end:'17:00',need:1});save();render()};
+document.getElementById('addStaff').onclick=()=>{state.staff.push({name:'新员工',max:40,off:[]});save();render()};
+
+function generate(){
+  const errs=[];
+  const staff=state.staff.map((p,i)=>({...p,idx:i,hours:0,days:new Set(),picked:[]}));
+  if(!staff.length){alert('先加员工');return}
+  if(!isPro() && staff.length>3){alert('免费版限 3 名员工。填 Pro 解锁码（¥39 买断）可解锁不限人数。');return}
+  const shifts=state.shifts.map((s,i)=>({...s,idx:i,hours:shiftHours(s)})).filter(s=>s.name.trim());
+  const openDays=[...state.open].sort((a,b)=>a-b);
+  if(!openDays.length){alert('至少选一个营业日');return}
+  const assign={}; // key d|s -> [names]
+  for(const d of openDays){
+    const dayLoad={};
+    for(const s of shifts){
+      const key=d+'|'+s.idx; assign[key]=[];
+      for(let k=0;k<s.need;k++){
+        const cands=staff.filter(p=>p.name.trim()&&!p.off.includes(d)&&!p.days.has(d)&&p.hours+s.hours<=p.max+1e-9&&!assign[key].includes(p.name));
+        cands.sort((a,b)=>(a.hours-b.hours)||(a.picked.length-b.picked.length)||(a.idx-b.idx));
+        if(cands.length){const p=cands[0];assign[key].push(p.name);p.hours+=s.hours;p.days.add(d);p.picked.push({d:d,s:s.name,sort:d*10+s.idx})}
+        else assign[key].push(null);
+      }
+    }
+  }
+  // 汇总
+  const gaps=[];
+  for(const d of openDays)for(const s of shifts){const arr=assign[d+'|'+s.idx]||[];arr.forEach((n,i)=>{if(!n)gaps.push(`${DAYS[d]} ${s.name} 第${i+1}个位置 没人可排`)});
+    // 同日班次重叠警告：同一人同一天被排两个班
+    const names=arr.filter(Boolean);
+  }
+  const overlap=[]; for(const p of staff){const ds={};for(const x of p.picked){ds[x.d]=(ds[x.d]||0)+1}for(const d in ds)if(ds[d]>1)overlap.push(`${p.name} ${DAYS[d]} 排了 ${ds[d]} 个班`)}
+
+  let html='';
+  html+=`<div class="card"><h2 style="font-size:16px">${esc(state.shop||'排班表')} · 每周排班表 <span class="badge">${openDays.map(d=>DAYS[d]).join(' ')}</span></h2>`;
+  html+='<table class="sched"><thead><tr><th>日期</th>' + shifts.map(s=>`<th>${esc(s.name)}<br><span style="font-weight:400">${s.start}-${s.end} ×${s.need}</span></th>`).join('') + '</tr></thead><tbody>';
+  for(const d of openDays){
+    html+='<tr><td><b>'+DAYS[d]+'</b></td>';
+    for(const s of shifts){
+      const arr=assign[d+'|'+s.idx]||[];
+      html+='<td>'+(arr.length?arr.map(n=>n?`<span class="pill">${esc(n)}</span>`:'<span class="pill ap">缺人</span>').join(''):'<span class="pill ap">缺人</span>')+'</td>';
+    }
+    html+='</tr>';
+  }
+  html+='</tbody></table>';
+
+  html+='<h2 style="margin-top:18px;font-size:14px">每人工时统计</h2><table class="stat"><thead><tr><th>姓名</th><th>每周上限</th><th>已排班次数</th><th>已排小时</th><th>剩余可排</th></tr></thead><tbody>';
+  for(const p of staff){
+    const over=p.hours>p.max+1e-9;
+    html+=`<tr><td>${esc(p.name)}</td><td>${p.max}h</td><td>${p.picked.length}</td><td style="color:${over?'#c2532b':''};font-weight:${over?'700':'400'}">${fmtHours(p.hours)}</td><td>${fmtHours(Math.max(0,p.max-p.hours))}</td></tr>`;
+  }
+  html+='</tbody></table>';
+  if(!gaps.length&&!overlap.length)html+='<div class="okbox">✓ 排班完成：没有缺人，也没有人一天被排两个班。</div>';
+  if(gaps.length)html+='<div class="warnbox"><b>有 '+gaps.length+' 个岗位没排上人：</b><br>'+gaps.map(esc).join('<br>')+'<br>原因一般是：可上班的人不够 / 每周上限太低 / 休息日太多。改一下上面再点生成。</div>';
+  if(overlap.length)html+='<div class="warnbox"><b>同一人同一天排了多个班：</b><br>'+overlap.map(esc).join('<br>')+'</div>';
+  html+='<div class="row noprint" style="margin-top:14px"><button id="expCsv">导出 CSV</button><button id="copyTxt">复制成文本</button><button id="printBtn">打印 / 存 PDF</button></div></div>';
+
+  const res=document.getElementById('result');
+  res.innerHTML=html;res.style.display='block';
+  window._last={assign,shifts,openDays,staff,overlap};
+  document.getElementById('expCsv').onclick=()=>{
+    let rows=[['日期',...shifts.map(s=>s.name+`(${s.start}-${s.end}) ×${s.need}`)]];
+    for(const d of openDays){rows.push([DAYS[d],...shifts.map(s=>(assign[d+'|'+s.idx]||[]).map(n=>n||'缺人').join(' / '))]);}
+    rows.push([]);rows.push(['姓名','每周上限h','已排次数','已排小时','剩余小时']);
+    for(const p of staff)rows.push([p.name,p.max,p.picked.length,fmtHours(p.hours),fmtHours(Math.max(0,p.max-p.hours))]);
+    const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=(state.shop||'排班表')+'_排班表.csv';a.click();
+  };
+  document.getElementById('copyTxt').onclick=()=>{
+    let t=(state.shop||'')+' 排班表\n';
+    for(const d of openDays){t+=DAYS[d]+'：'+shifts.map(s=>s.name+' '+(assign[d+'|'+s.idx]||[]).map(n=>n||'缺人').join('/')).join('；')+'\n'}
+    navigator.clipboard?.writeText(t);alert('已复制');
+  };
+  document.getElementById('printBtn').onclick=()=>window.print();
+  res.scrollIntoView({behavior:'smooth'});
+}
+document.getElementById('gen').onclick=generate;
+document.getElementById('shop').value=state.shop||'';
+
+load();render();
+</script>
+</body>
+</html>
